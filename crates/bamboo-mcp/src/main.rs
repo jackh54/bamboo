@@ -7,13 +7,8 @@ use std::env;
 use std::io::{self, BufRead, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::thread;
-use std::time::{Duration, Instant};
-
-const BUNDLE_ID: &str = "dev.pandascript.Bamboo";
-const LAUNCH_TIMEOUT: Duration = Duration::from_secs(20);
-const RETRY_INTERVAL: Duration = Duration::from_millis(250);
 
 fn main() -> ExitCode {
     match connect() {
@@ -22,9 +17,7 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         Err(reason) => {
-            explain(&format!(
-                "Bamboo is not running and could not be started: {reason}"
-            ));
+            explain(&reason);
             ExitCode::FAILURE
         }
     }
@@ -38,45 +31,17 @@ fn socket_path() -> Result<PathBuf, String> {
     Ok(PathBuf::from(home).join("Library/Application Support/Bamboo/agent.sock"))
 }
 
-/// Connects to the agent socket, launching Bamboo in the background if it is not running.
+/// Connects to the agent socket. It never opens Bamboo: MCP clients start
+/// their servers whenever a session begins, so opening it here brought Bamboo
+/// back every time the user quit it.
 fn connect() -> Result<UnixStream, String> {
     let path = socket_path()?;
-    let not_running = |error: &io::Error| {
-        matches!(
-            error.kind(),
-            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-        )
-    };
-    match UnixStream::connect(&path) {
-        Ok(stream) => return Ok(stream),
-        Err(error) if not_running(&error) => {}
-        Err(error) => return Err(format!("cannot connect to {}: {error}", path.display())),
-    }
-
-    let status = Command::new("/usr/bin/open")
-        .args(["-g", "-b", BUNDLE_ID])
-        .status()
-        .map_err(|error| format!("cannot run /usr/bin/open: {error}"))?;
-    if !status.success() {
-        return Err(format!("`open -b {BUNDLE_ID}` failed ({status})"));
-    }
-
-    let deadline = Instant::now() + LAUNCH_TIMEOUT;
-    loop {
-        match UnixStream::connect(&path) {
-            Ok(stream) => return Ok(stream),
-            Err(error) if not_running(&error) => {}
-            Err(error) => return Err(format!("cannot connect to {}: {error}", path.display())),
+    UnixStream::connect(&path).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => {
+            "Bamboo isn't open. Open Bamboo, then reconnect to this server.".to_string()
         }
-        if Instant::now() >= deadline {
-            return Err(format!(
-                "{} did not appear within {} seconds",
-                path.display(),
-                LAUNCH_TIMEOUT.as_secs()
-            ));
-        }
-        thread::sleep(RETRY_INTERVAL);
-    }
+        _ => format!("Can't connect to Bamboo at {}: {error}", path.display()),
+    })
 }
 
 /// Copies stdin to the socket and the socket to stdout until either side

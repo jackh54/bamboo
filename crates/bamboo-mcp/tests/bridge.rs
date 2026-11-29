@@ -73,9 +73,26 @@ fn bridges_a_session_to_the_server() {
 }
 
 #[test]
+fn says_bamboo_is_not_open_without_opening_it() {
+    let socket = tempfile_path("closed").with_extension("sock");
+
+    let mut child = bridge(&socket).spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    writeln!(stdin, "{INITIALIZE}").unwrap();
+    let output = child.wait_with_output().unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(reply["id"], 7);
+    assert_eq!(
+        reply["error"]["message"],
+        "Bamboo isn't open. Open Bamboo, then reconnect to this server."
+    );
+}
+
+#[test]
 fn explains_why_it_cannot_connect() {
-    // A path below a regular file fails with NotADirectory, so the bridge
-    // reports it instead of trying to launch the real app.
+    // A path below a regular file fails with NotADirectory rather than NotFound.
     let file = tempfile_path("explain");
     std::fs::write(&file, "").unwrap();
     let socket = file.join("agent.sock");
@@ -92,7 +109,7 @@ fn explains_why_it_cannot_connect() {
     assert_eq!(reply["error"]["code"], -32000);
     let message = reply["error"]["message"].as_str().unwrap();
     assert!(
-        message.starts_with("Bamboo is not running and could not be started: "),
+        message.starts_with("Can't connect to Bamboo at "),
         "{message}"
     );
     let stderr = String::from_utf8(output.stderr).unwrap();
@@ -116,7 +133,7 @@ fn other_first_messages_only_get_the_stderr_explanation() {
     assert!(
         String::from_utf8(output.stderr)
             .unwrap()
-            .contains("Bamboo is not running")
+            .contains("Can't connect to Bamboo")
     );
 }
 

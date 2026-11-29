@@ -36,7 +36,7 @@ In Bamboo, open Settings ▸ Claude and use **Add to Claude Code** or **Add to C
 claude mcp add --scope user bamboo -- /Applications/Bamboo.app/Contents/MacOS/bamboo-mcp
 ```
 
-For Claude Desktop or another MCP client, add a stdio server whose command is `/Applications/Bamboo.app/Contents/MacOS/bamboo-mcp`. The bridge starts Bamboo if it isn't running. The server only listens on a socket in your Library folder that other users and web pages can't reach.
+For Claude Desktop or another MCP client, add a stdio server whose command is `/Applications/Bamboo.app/Contents/MacOS/bamboo-mcp`. Bamboo has to be open for its tools to work; the bridge never opens it. If you open Bamboo after starting Claude, reconnect the server (`/mcp` in Claude Code). The server only listens on a socket in your Library folder that other users and web pages can't reach.
 
 ## Build from source
 
